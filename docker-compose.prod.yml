@@ -2,6 +2,17 @@
 # Requires a .env.prod file on the Droplet (see .env.prod.example).
 #
 # Start: docker compose -f docker-compose.prod.yml up -d
+
+# Services not on the `loki` logging driver (backend/frontend) default to the
+# json-file driver with NO rotation - on a long-lived host that grows without
+# bound (loki itself once filled a 24G disk this way after 5 months uptime).
+# Capped well under the smallest mem_limit's disk footprint.
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   caddy:
     image: caddy:2-alpine
@@ -23,6 +34,7 @@ services:
     # container hits its ceiling at once.
     mem_limit: 48m
     restart: unless-stopped
+    logging: *default-logging
 
   backend:
     # IMAGE_TAG is the 12-char commit SHA injected by the CD pipeline -
@@ -118,6 +130,7 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
+    logging: *default-logging
 
   # Loopback-only: scraped by grafana over the internal compose network, never
   # routed through Caddy. Prometheus ships with no auth of its own, so it must
@@ -139,6 +152,7 @@ services:
       - metrics_password
     mem_limit: 96m
     restart: unless-stopped
+    logging: *default-logging
 
   # Public, via the grafana.${DOMAIN} Caddy block - GRAFANA_ADMIN_PASSWORD is
   # required (no default) since this is reachable from the open internet.
@@ -157,6 +171,7 @@ services:
       - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
     mem_limit: 96m
     restart: unless-stopped
+    logging: *default-logging
 
   # Loopback-only, same reasoning as prometheus above - no auth of its own, never
   # routed through Caddy. Grafana queries it over the internal compose network;
@@ -173,6 +188,7 @@ services:
     command: -config.file=/etc/loki/config.yaml
     mem_limit: 96m
     restart: unless-stopped
+    logging: *default-logging
 
 volumes:
   mariadb_data:
